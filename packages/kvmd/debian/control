@@ -35,7 +35,7 @@ Description: PiKVM's KVM-over-IP daemon, web UI and VNC server
 
 Package: kvmd-platform-v2-hdmi-rpi4
 Architecture: all
-Depends: kvmd (= ${binary:Version}), ${misc:Depends}
+Depends: kvmd (>= ${binary:Version}), ${misc:Depends}
 Description: PiKVM platform configuration: Raspberry Pi 4 with a TC358743 HDMI-to-CSI bridge
  The PiKVM "v2-hdmi" platform on a Raspberry Pi 4: udev rules for the unicam
  capture device and USB gadget HID devices, kvmd's main.yaml, the kernel

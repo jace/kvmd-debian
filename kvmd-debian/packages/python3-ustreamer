@@ -1,0 +1,10 @@
+DEFVER=1
+ARCHS_SUPPORTED="arm64"
+get_github_releases "jace/kvmd-debian" "latest"
+if [ "${ACTION}" != "prettylist" ]; then
+    URL=$(grep -m 1 "browser_download_url.*/python3-ustreamer_[^/\"]*_arm64\.deb\"" "${CACHE_FILE}" | cut -d '"' -f 4)
+    VERSION_PUBLISHED=$(cut -d _ -f 2 <<< "${URL##*/}")
+fi
+PRETTY_NAME="uStreamer for Python"
+WEBSITE="https://github.com/jace/kvmd-debian"
+SUMMARY="uStreamer's Python module, packaged for Debian 13."

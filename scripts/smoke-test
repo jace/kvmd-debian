@@ -1,0 +1,39 @@
+#!/bin/bash
+# Install the built packages in a clean Debian 13 and check that they run: every kvmd module
+# imports (missing optional dependencies from Suggests excepted), kvmd reads the platform's
+# configuration, and ustreamer starts. Run inside a debian:trixie container:
+#   docker run --rm -v "$PWD:/repo:ro" debian:trixie /repo/scripts/smoke-test /repo/out
+set -euo pipefail
+dir=${1:?usage: smoke-test <folder of .deb files>}
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+mapfile -t debs < <(ls "$dir"/*.deb | grep -v -- '-dbgsym_')
+apt-get install -y -qq --no-install-recommends "${debs[@]}" >/dev/null
+dpkg-query -W ustreamer python3-ustreamer kvmd kvmd-platform-v2-hdmi-rpi4
+echo "ustreamer $(ustreamer --version)"
+python3 -c 'import ustreamer'
+python3 - <<'PY'
+import importlib, pkgutil, sys
+import kvmd
+# Only these may be missing: kvmd's Suggests (optional plugins)
+optional = {'dbus', 'hid', 'ldap', 'pam', 'paramiko', 'pyrad', 'serial_asyncio', 'smbc', 'spidev',
+            'pyghmi', 'luma'}  # and the IPMI and OLED apps' libraries, not packaged
+# Network block devices over NFS need libnfs, which isn't a dependency
+skip = {'kvmd.nbd.remotes.nfs', 'kvmd.nbd.remotes._nfs'}
+bad = []
+# __main__ modules run their program when imported
+names = [m.name for m in pkgutil.walk_packages(kvmd.__path__, 'kvmd.') if not m.name.endswith('.__main__') and m.name not in skip]
+for name in names:
+    try:
+        importlib.import_module(name)
+    except ModuleNotFoundError as e:
+        if (e.name or '').split('.')[0] not in optional:
+            bad.append(f'{name}: {e!r}')
+    except Exception as e:
+        bad.append(f'{name}: {e!r}')
+print(f'imported {len(names) - len(bad)} of {len(names)} kvmd modules')
+if bad:
+    print('\n'.join(bad), file=sys.stderr)
+    sys.exit(1)
+PY
+kvmd -m >/dev/null && echo 'kvmd reads its configuration'

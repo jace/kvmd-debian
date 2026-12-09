@@ -1,3 +1,10 @@
+kvmd (4.238-0kvmd5) trixie; urgency=medium
+
+  * kvmd-platform-v2-hdmi-rpi4 depends on kvmd >= its own version instead of
+    exactly it, so kvmd can be upgraded first, one package at a time (deb-get).
+
+ -- Kiran Jonnalagadda <jace@pobox.com>  Wed, 09 Dec 2026 10:03:34 +0530
+
 kvmd (4.238-0kvmd4) trixie; urgency=medium
 
   * Version bump only: 0kvmd3 was a local test build, never published.

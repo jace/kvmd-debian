@@ -1,0 +1,41 @@
+#!/bin/bash
+# Move versions.env to upstream's newest release tags, and start a changelog entry for each
+# project that moved (revision 0kvmd1). Prints the projects it bumped; changes nothing when
+# both are current. Used by the release workflow; works the same by hand.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+. ./versions.env
+
+# The newest vX.Y tag and the commit it points at (annotated tags peeled).
+latest() {
+  local refs ver
+  refs=$(git ls-remote --tags "https://github.com/pikvm/$1" 'v[0-9]*')
+  ver=$(awk '{sub("refs/tags/v", "", $2); sub(/\^\{\}$/, "", $2); print $2}' <<< "$refs" |
+    grep -E '^[0-9]+(\.[0-9]+)+$' | sort -uV | tail -1)
+  local peeled direct
+  peeled=$(awk -v r="refs/tags/v$ver^{}" '$2 == r {print $1}' <<< "$refs")
+  direct=$(awk -v r="refs/tags/v$ver" '$2 == r {print $1}' <<< "$refs")
+  echo "$ver ${peeled:-$direct}"
+}
+
+entry() {  # project version: prepend a changelog entry for a new upstream release
+  local log=packages/$1/debian/changelog
+  { printf '%s (%s-0kvmd1) trixie; urgency=medium\n\n  * New upstream release %s.\n\n -- %s  %s\n\n' \
+      "$1" "$2" "$2" "${DEBFULLNAME:-kvmd-debian release workflow} <${DEBEMAIL:-noreply@github.com}>" "$(date -R)"
+    cat "$log"; } > "$log.new"
+  mv "$log.new" "$log"
+}
+
+bumped=
+for p in ustreamer kvmd; do
+  var=$(tr a-z A-Z <<< "$p")
+  cur=${var}_VERSION
+  read -r ver commit < <(latest "$p")
+  [ -n "$ver" ] && [ -n "$commit" ] || { echo "no release tags found for $p" >&2; exit 1; }
+  if [ "$(printf '%s\n%s\n' "${!cur}" "$ver" | sort -V | tail -1)" != "${!cur}" ]; then
+    sed -i "s/^${var}_VERSION=.*/${var}_VERSION=$ver/; s/^${var}_COMMIT=.*/${var}_COMMIT=$commit/" versions.env
+    entry "$p" "$ver"
+    bumped="$bumped $p:${!cur}->$ver"
+  fi
+done
+echo "${bumped# }"

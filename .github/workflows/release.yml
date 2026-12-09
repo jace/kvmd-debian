@@ -1,0 +1,82 @@
+# Follow upstream and publish releases. Daily (and on demand), move versions.env to the newest
+# kvmd and ustreamer tags; on that, or on a push that changes the packaging, build the packages on
+# an arm64 runner, install them in a clean Debian 13 (scripts/smoke-test), and only then commit the
+# bump and publish a release with the .deb files. A failure leaves main and the releases as they were.
+name: Release
+
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - versions.env
+      - build.sh
+      - "packages/**"
+      - "scripts/**"
+      - .github/workflows/release.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Follow upstream
+        id: bump
+        if: github.event_name != 'push'
+        run: echo "bumped=$(scripts/bump-upstream)" >> "$GITHUB_OUTPUT"
+
+      - name: Name the release
+        id: tag
+        run: |
+          ver() { sed -n '1s/^[^ ]* (\([^)]*\)).*/\1/p' "packages/$1/debian/changelog"; }
+          tag="kvmd-$(ver kvmd)_ustreamer-$(ver ustreamer)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "$tag is already released"
+          fi
+
+      - name: Build
+        if: steps.tag.outputs.exists != 'true'
+        run: |
+          ./build.sh ustreamer
+          ./build.sh kvmd
+
+      - name: Install and run in Debian 13
+        if: steps.tag.outputs.exists != 'true'
+        run: docker run --rm -v "$PWD:/repo:ro" debian:trixie /repo/scripts/smoke-test /repo/out
+
+      - name: Commit the upstream bump
+        if: steps.tag.outputs.exists != 'true' && steps.bump.outputs.bumped != ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Upstream: ${{ steps.bump.outputs.bumped }}"
+          git push origin HEAD:main
+
+      - name: Publish
+        if: steps.tag.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          mapfile -t debs < <(ls out/*.deb | grep -v -- '-dbgsym_')
+          {
+            echo "Built from $(git rev-parse --short HEAD) for Debian 13 (trixie) and Raspberry Pi OS, arm64."
+            echo
+            echo '```'
+            . ./versions.env
+            echo "ustreamer $USTREAMER_VERSION ($USTREAMER_COMMIT)"
+            echo "kvmd      $KVMD_VERSION ($KVMD_COMMIT)"
+            echo '```'
+          } > notes.md
+          gh release create "$TAG" "${debs[@]}" --target "$(git rev-parse HEAD)" --title "$TAG" --notes-file notes.md

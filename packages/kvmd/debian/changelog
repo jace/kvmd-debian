@@ -1,3 +1,9 @@
+kvmd (4.244-0kvmd1) trixie; urgency=medium
+
+  * New upstream release 4.244.
+
+ -- kvmd-debian release workflow <noreply@github.com>  Wed, 09 Dec 2026 04:48:36 +0000
+
 kvmd (4.238-0kvmd5) trixie; urgency=medium
 
   * kvmd-platform-v2-hdmi-rpi4 depends on kvmd >= its own version instead of

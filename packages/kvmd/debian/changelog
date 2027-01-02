@@ -1,3 +1,9 @@
+kvmd (4.251-0kvmd1) trixie; urgency=medium
+
+  * New upstream release 4.251.
+
+ -- kvmd-debian release workflow <noreply@github.com>  Sat, 02 Jan 2027 09:20:36 +0000
+
 kvmd (4.250-0kvmd1) trixie; urgency=medium
 
   * New upstream release 4.250.
